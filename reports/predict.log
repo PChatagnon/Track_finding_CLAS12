@@ -1,0 +1,5 @@
+device: mps
+wrote data/cvt_track_assignments.npz: 810259 clusters, 183530 assigned, 5000 events
+wrote data/cvt_track_assignments_tracks.npz: 19763 tracks
+wrote data/cvt_track_assignments.csv
+wrote data/cvt_track_assignments_tracks.csv

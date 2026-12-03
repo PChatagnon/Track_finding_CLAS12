@@ -1,0 +1,20 @@
+\contentsline {section}{\numberline {1}Goal}{3}{section.1}%
+\contentsline {section}{\numberline {2}Data}{3}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Why a full-event graph?}{3}{subsection.2.1}%
+\contentsline {section}{\numberline {3}Method}{4}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Problem formulation}{4}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Features}{4}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Network}{4}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Training}{5}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}Clustering}{5}{subsection.3.5}%
+\contentsline {section}{\numberline {4}Results}{6}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Track finding on held-out test events}{6}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Momentum and charge}{6}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Full-sample output}{7}{subsection.4.3}%
+\contentsline {section}{\numberline {5}Output files}{8}{section.5}%
+\contentsline {section}{\numberline {6}Plots and diagnostics}{9}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Feature/target finding}{9}{subsection.6.1}%
+\contentsline {section}{\numberline {7}Limitations}{10}{section.7}%
+\contentsline {section}{\numberline {8}Reproducing the result}{10}{section.8}%
+\contentsline {section}{\numberline {9}Repository layout}{12}{section.9}%
+\contentsline {section}{\numberline {10}Summary}{12}{section.10}%

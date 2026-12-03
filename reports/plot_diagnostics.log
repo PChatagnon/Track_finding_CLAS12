@@ -1,0 +1,5 @@
+mean accuracy 0.8722
+mean track efficiency 0.8628
+mean track-count diff +1.1053
+mean purity 0.9024, mean fake rate 0.2363
+wrote reports/plots/diagnostics_test.png

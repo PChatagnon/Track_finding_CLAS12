@@ -1,0 +1,20 @@
+caching validation edges...
+cached 300 events
+{
+  "node_threshold": 0.5,
+  "tau_edge": 0.5,
+  "tau_complete": 0.2,
+  "min_size": 3,
+  "linkage": "complete",
+  "ari_used": 0.8264916007018762,
+  "ari_all": 0.7962528889379448,
+  "track_eff": 0.8855465318131784,
+  "track_found50": 0.9555811138014527,
+  "track_found70": 0.8937974172719936,
+  "purity": 0.9110745742732789,
+  "fake_rate": 0.2119663753472478,
+  "used_recall": 0.9389699175325043,
+  "noise_rejection": 0.9433515998890548,
+  "acc_matched": 0.892107181024666
+}
+wrote reports/best_params.json

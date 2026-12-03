@@ -1,0 +1,13 @@
+event 4360: 160 clusters, 5 true, 5 predicted, ARI=1.000
+event 3484: 179 clusters, 5 true, 5 predicted, ARI=1.000
+event 4950: 165 clusters, 6 true, 6 predicted, ARI=0.990
+event 2743: 158 clusters, 5 true, 5 predicted, ARI=0.970
+event 4120: 164 clusters, 5 true, 6 predicted, ARI=0.979
+event 4259: 174 clusters, 5 true, 7 predicted, ARI=0.976
+event 3011: 201 clusters, 5 true, 7 predicted, ARI=0.974
+event  707: 257 clusters, 8 true, 9 predicted, ARI=0.680
+event 3834: 176 clusters, 4 true, 8 predicted, ARI=0.582
+event  574: 159 clusters, 3 true, 3 predicted, ARI=0.432
+event 1245: 141 clusters, 1 true, 2 predicted, ARI=0.000
+event 1809: 119 clusters, 1 true, 1 predicted, ARI=0.000
+wrote figures to reports/plots

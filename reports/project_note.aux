@@ -1,0 +1,44 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Goal}{3}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Data}{3}{section.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Dataset summary. ``Used'' means the cluster belongs to a true track.}}{3}{table.caption.2}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{tab:data}{{1}{3}{Dataset summary. ``Used'' means the cluster belongs to a true track}{table.caption.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Why a full-event graph?}{3}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Method}{4}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Problem formulation}{4}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Features}{4}{subsection.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Feature sets. The track-shape features are computed from the clusters assigned to a candidate group.}}{4}{table.caption.3}\protected@file@percent }
+\newlabel{tab:features}{{2}{4}{Feature sets. The track-shape features are computed from the clusters assigned to a candidate group}{table.caption.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Network}{4}{subsection.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Model architecture. Solid boxes are learned modules; dashed boxes are deterministic features or post-processing. The right panel shows the internal structure of one attention block.}}{5}{figure.caption.4}\protected@file@percent }
+\newlabel{fig:architecture}{{1}{5}{Model architecture. Solid boxes are learned modules; dashed boxes are deterministic features or post-processing. The right panel shows the internal structure of one attention block}{figure.caption.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Training}{5}{subsection.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Clustering}{5}{subsection.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Results}{6}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Track finding on held-out test events}{6}{subsection.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Held-out track-finding metrics over 750 test events.}}{6}{table.caption.5}\protected@file@percent }
+\newlabel{tab:trackresults}{{3}{6}{Held-out track-finding metrics over 750 test events}{table.caption.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Momentum and charge}{6}{subsection.4.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Momentum and charge results on held-out events.}}{6}{table.caption.6}\protected@file@percent }
+\newlabel{tab:momresults}{{4}{6}{Momentum and charge results on held-out events}{table.caption.6}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Momentum and charge validation on held-out reconstructed tracks. Top left: predicted versus true momentum, with the diagonal $p_{\rm  pred} = p_{\rm  true}$ shown as a dashed line. Top right: signed relative momentum bias; the vertical line marks zero. Bottom left: charge confusion matrix, normalised per true-charge row. Bottom right: median $|\Delta p|/p$ versus true momentum; error bars show the spread in each bin.}}{7}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:momentum}{{2}{7}{Momentum and charge validation on held-out reconstructed tracks. Top left: predicted versus true momentum, with the diagonal $p_{\rm pred} = p_{\rm true}$ shown as a dashed line. Top right: signed relative momentum bias; the vertical line marks zero. Bottom left: charge confusion matrix, normalised per true-charge row. Bottom right: median $|\Delta p|/p$ versus true momentum; error bars show the spread in each bin}{figure.caption.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Full-sample output}{7}{subsection.4.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Post-hoc full-sample metrics, including training events.}}{8}{table.caption.8}\protected@file@percent }
+\newlabel{tab:fullsample}{{5}{8}{Post-hoc full-sample metrics, including training events}{table.caption.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Event 4360: true tracks on the left and predicted groups on the right. BST clusters are circles; BMT $\phi $ strips are diamonds at the point on the strip closest to the associated BMT $z$ strip; BMT $z$ strips are squares. The legend gives momentum in \ensuremath  {\mathrm  {GeV}/c}{} and charge.}}{8}{figure.caption.9}\protected@file@percent }
+\newlabel{fig:event}{{3}{8}{Event 4360: true tracks on the left and predicted groups on the right. BST clusters are circles; BMT $\phi $ strips are diamonds at the point on the strip closest to the associated BMT $z$ strip; BMT $z$ strips are squares. The legend gives momentum in \GeVc {} and charge}{figure.caption.9}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Output files}{8}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}Plots and diagnostics}{9}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Feature/target finding}{9}{subsection.6.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Feature correlations with the on-track label. Left: Pearson (point-biserial) correlation. Right: ROC AUC for separating on-track clusters from noise. Detector type, endpoint radius, midpoint radius, and $z$ carry the strongest single-variable information; raw transverse coordinates \texttt  {x1}, \texttt  {x2}, \texttt  {y1}, and \texttt  {y2} are nearly uncorrelated with the target individually.}}{10}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:features}{{4}{10}{Feature correlations with the on-track label. Left: Pearson (point-biserial) correlation. Right: ROC AUC for separating on-track clusters from noise. Detector type, endpoint radius, midpoint radius, and $z$ carry the strongest single-variable information; raw transverse coordinates \code {x1}, \code {x2}, \code {y1}, and \code {y2} are nearly uncorrelated with the target individually}{figure.caption.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7}Limitations}{10}{section.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Reproducing the result}{10}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}Repository layout}{12}{section.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10}Summary}{12}{section.10}\protected@file@percent }
+\gdef \@abspage@last{12}

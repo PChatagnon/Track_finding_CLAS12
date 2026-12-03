@@ -1,0 +1,15 @@
+{
+  "acc_matched": 0.8721574559354995,
+  "ari_all": 0.7810946623857022,
+  "ari_used": 0.784015326450637,
+  "fake_rate": 0.23630000603684814,
+  "n_pred_tracks": 4.036,
+  "n_true_tracks": 2.9306666666666668,
+  "noise_rejection": 0.9431003953864796,
+  "purity": 0.9023598596795549,
+  "track_eff": 0.8628040445320645,
+  "track_found50": 0.9369595151357447,
+  "track_found70": 0.8611983910139647,
+  "used_recall": 0.9272839351497023
+}
+wrote reports/test_metrics.json

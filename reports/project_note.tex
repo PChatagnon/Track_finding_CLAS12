@@ -1,0 +1,573 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+\usepackage{url}
+
+\graphicspath{{plots/}}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\GeVc}{\ensuremath{\mathrm{GeV}/c}}
+
+\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=2pt,topsep=3pt}
+\captionsetup{font=small,labelfont=bf}
+\renewcommand{\arraystretch}{1.15}
+
+\title{\textbf{CVT Cluster-to-Track Reconstruction\\with a Graph Neural Network}\\[0.4em]
+\large Project Note}
+\author{CLAS12 CVT track-finding project}
+\date{3 December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent
+This note summarizes a graph-neural-network track finder for the CLAS12
+central vertex tracker (CVT).  The model assigns each \code{BMT::Clusters} and
+\code{BST::Clusters} hit to a track using only the eight requested cluster
+attributes---\code{sector}, \code{layer}, \code{x1}, \code{y1}, \code{z1},
+\code{x2}, \code{y2}, \code{z2}---plus a binary BST/BMT detector flag.  The
+number of tracks per event is not known in advance, and the cluster
+\code{trkID} is never used as an input.  A second track-level head predicts
+the momentum and charge of each reconstructed track.  On 750 held-out events
+the track finder reaches 86.3\% track efficiency, 93.7\% of tracks found with
+at least half their hits, and 78.4\% adjusted Rand index over used clusters.
+The momentum/charge head reaches 93.5\% charge accuracy and 9.6\% median
+relative momentum resolution.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Goal}
+
+The task is to reconstruct which clusters in \code{BMT::Clusters} and
+\code{BST::Clusters} belong to the same track in \code{CVT::Tracks}.  At
+inference time the following quantities are available for every cluster:
+\begin{equation*}
+\code{sector},\ \code{layer},\ \code{x1},\ \code{y1},\ \code{z1},\
+\code{x2},\ \code{y2},\ \code{z2},
+\end{equation*}
+together with a binary detector flag (BST~$=0$, BMT~$=1$).  All other
+features used by the network---midpoint, radius, azimuth, direction, pair
+distances, impact parameter, and so on---are deterministic functions of these
+inputs.
+
+The number of tracks per event is unknown, and the cluster \code{trkID}
+attributes are treated as unavailable.  They are used only to build training
+labels and to evaluate the result.  The output is a per-cluster track
+assignment: a track number, or $-1$ for a cluster that is not assigned to any
+track.  Predicted track numbers are arbitrary within an event; only the
+grouping is physically meaningful.
+
+\section{Data}
+
+The input HIPO file contains 5\,000 events.  The main quantities are listed in
+Table~\ref{tab:data}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lr}
+\toprule
+Quantity & Value\\
+\midrule
+Events & 5\,000\\
+Clusters & 810\,259\\
+BMT clusters & 191\,768\\
+BST clusters & 618\,491\\
+True tracks & 14\,614\\
+Mean tracks per event & 2.92 (maximum 10)\\
+Mean clusters per event & $\approx 162$ (maximum 352)\\
+Noise clusters (\code{trkID} $=-1$) & 80.85\%\\
+Used fraction, BMT & 39.9\%\\
+Used fraction, BST & 12.7\%\\
+\bottomrule
+\end{tabular}
+\caption{Dataset summary.  ``Used'' means the cluster belongs to a true track.}
+\label{tab:data}
+\end{table}
+
+Each true track contains on average 10.62 clusters (minimum 5, maximum 13).
+About 96.4\% of tracks have at least one BMT cluster, 100\% have at least one
+BST cluster, and 3.6\% are BST-only.  The cluster \code{trkID} labels match
+\code{CVT::Tracks::ID} exactly in every event.
+
+Only 23 of the 14\,614 true tracks contain two clusters in the same
+\code{(detector, layer)} pair.  Therefore ``at most one hit per
+\code{(detector, layer)}'' is a safe clustering constraint; the small number
+of exceptions are duplicate or overlapping hits.
+
+The extracted dataset is \code{data/cvt_clusters.npz}\\
+(about 12\,MB).  It is produced by \code{scripts/extract_data.py}.  The HIPO
+file and the extracted data are deliberately not committed to the repository.
+
+\subsection{Why a full-event graph?}
+
+A same-track BMT/BST pair can be far apart: the mean cross-detector midpoint
+distance is about 11.4\,cm, while same-track nearest-neighbour distances
+average 1.8\,cm.  A local $k$-nearest-neighbour graph therefore cannot
+reliably connect BMT and BST hits.  The model uses full attention over all
+clusters in an event, with padding and attention masks to handle variable
+event sizes.
+
+\section{Method}
+
+\subsection{Problem formulation}
+
+The problem is split into two learned tasks:
+\begin{enumerate}
+  \item \textbf{Node task:} decide whether a cluster is used by a track or is
+        noise.
+  \item \textbf{Edge task:} decide whether two clusters belong to the same
+        track.
+\end{enumerate}
+Tracks are then obtained by clustering the high-probability same-track edges.
+This avoids having to predict a fixed number of tracks.
+
+\subsection{Features}
+
+All features are deterministic functions of the eight allowed attributes and
+the detector flag.  Table~\ref{tab:features} lists the four feature sets.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{lclX}
+\toprule
+Feature set & Dim. & Used by & Content\\
+\midrule
+Node features & 63 & encoder &
+endpoints, midpoint, radii, azimuths, direction, length, detector, sector and
+layer encodings\\
+Attention pair bias & 15 & attention &
+coordinate differences, distance, transverse distance, $\Delta\phi$,
+$\Delta$layer, sector, impact parameter, opening angle\\
+Edge features & 45 & edge head &
+pair geometry, detector-pair one-hot, direction dot and cross products,
+impact parameter, $z=0$ crossing\\
+Track-shape features & 54 & track head &
+multiplicity, layer counts, radius, $z$ and $\phi$ statistics, bend, circle
+fit, $z$--$r$ slope\\
+\bottomrule
+\end{tabularx}
+\caption{Feature sets.  The track-shape features are computed from the
+clusters assigned to a candidate group.}
+\label{tab:features}
+\end{table}
+
+\subsection{Network}
+
+The model is a full-event graph-attention network with about 1.15 million
+parameters:
+\begin{itemize}
+  \item $d_{\mathrm{model}} = 128$, four attention heads, four blocks.
+  \item Node encoder: $63 \to 128 \to 128$ with LayerNorm.
+  \item Pair-bias MLP: $15 \to 64 \to 4$, added to the attention logits.
+  \item Each attention block: pre-LN multi-head self-attention, masked
+        softmax, residual connection, then a $128 \to 512 \to 128$ feed-forward
+        network with another residual.
+  \item Node head: $128 \to 64 \to 1$ used/noise logit.
+  \item Edge head: concatenates
+        $[h_i, h_j, h_i \odot h_j, |h_i-h_j|, 45\ \text{edge features}]$,
+        followed by $557 \to 512 \to 128 \to 1$ same-track logit.
+  \item Track head: masked mean, masked maximum, and attention pooling
+        ($3 \times 128$), plus the 54 track-shape features, followed by
+        $438 \to 256 \to 128 \to 2$ outputs for $\log p$ and the charge logit.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{model_architecture_flat.png}
+\caption{Model architecture.  Solid boxes are learned modules; dashed boxes
+are deterministic features or post-processing.  The right panel shows the
+internal structure of one attention block.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Training}
+
+The track-finding loss is
+\begin{equation}
+L = \mathrm{BCE}(\text{node logits}, \text{cluster is used})
+  + \mathrm{BCE}(\text{edge logits}, \text{same true track}),
+\end{equation}
+with a positive weight of 4 for the node head.  The optimizer is AdamW with
+learning rate $10^{-3}$, weight decay $10^{-4}$, a cosine schedule, and
+gradient clipping.
+
+For every event, all pairs between true track clusters are kept, balanced with
+negative pairs.  Additional hard negatives are built from noise clusters
+nearest to used clusters, plus random mixed/noise pairs.  At most 6\,000 edges
+are used per batch.  This avoids the extreme positive rate of all-pairs
+training.
+
+The track finder was trained for 24 epochs and stopped; the best checkpoint was
+epoch 22 (\code{models/cvt_gnn.pt}).  The momentum/charge head was then trained
+for 20 epochs with the encoder frozen; its best checkpoint was epoch 18
+(\code{models/cvt_gnn_momentum.pt}).
+
+\subsection{Clustering}
+
+The clustering is a separate post-processing step:
+\begin{enumerate}
+  \item Keep clusters with node probability above \code{node_threshold}.
+  \item Consider candidate pairs and keep edges with same-track probability
+        above \code{tau_edge}.
+  \item Merge edges in descending probability order.
+  \item Require complete-linkage compatibility: the minimum cross-group edge
+        probability must be at least \code{tau_complete}.  This prevents
+        single-linkage chaining of two tracks.
+  \item Enforce at most one hit per \code{(detector, layer)}.
+  \item Keep groups with at least \code{min_size} clusters and at least one
+        BST cluster; everything else becomes $-1$.
+\end{enumerate}
+
+The tuned parameters used for the reported results are
+\begin{center}
+\code{node_threshold = 0.5}, \quad
+\code{tau_edge = 0.5}, \quad
+\code{tau_complete = 0.2}, \quad
+\code{min_size = 3}, \quad
+complete linkage.
+\end{center}
+They were tuned on 300 validation events and then applied unchanged to 750
+held-out test events.
+
+\section{Results}
+
+\subsection{Track finding on held-out test events}
+
+Table~\ref{tab:trackresults} shows the result on 750 events that were not used
+for training or threshold tuning.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lr}
+\toprule
+Metric & Value\\
+\midrule
+Hungarian-matched accuracy & \textbf{0.8722}\\
+ARI, used clusters & \textbf{0.7840}\\
+ARI, all clusters & 0.7811\\
+Track efficiency & \textbf{0.8628}\\
+Tracks found with $\geq 50\%$ of hits & \textbf{0.9370}\\
+Tracks found with $\geq 70\%$ of hits & 0.8612\\
+Purity (cluster-weighted) & 0.9024\\
+Fake-track rate & 0.2363\\
+Used-cluster recall & 0.9273\\
+Noise rejection & 0.9431\\
+Predicted tracks per event & 4.036\\
+True tracks per event & 2.931\\
+\bottomrule
+\end{tabular}
+\caption{Held-out track-finding metrics over 750 test events.}
+\label{tab:trackresults}
+\end{table}
+
+About 86\% of each true track's hits are captured on average, and about 94\%
+of true tracks are found with at least half of their hits.  Noise rejection is
+about 94\%.  The model over-splits: it produces about 1.1 more tracks per event
+than the truth, and about 24\% of predicted groups are fake or dominated by
+noise.
+
+\subsection{Momentum and charge}
+
+The momentum/charge head was evaluated on the same 750 held-out events.
+Table~\ref{tab:momresults} compares predicted groups with the true grouping.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrr}
+\toprule
+Evaluation set & Charge accuracy & Median $|\Delta p|/p$\\
+\midrule
+Predicted groups (2\,033 tracks) & \textbf{0.9346} & \textbf{0.0958}\\
+True grouping (2\,198 tracks) & 0.9568 & 0.0947\\
+\bottomrule
+\end{tabular}
+\caption{Momentum and charge results on held-out events.}
+\label{tab:momresults}
+\end{table}
+
+For predicted groups, 78.5\% of tracks are within 20\% in momentum, and the
+median signed bias is $+5.2\%$.  The true-grouping result is slightly better,
+as expected: the predicted-group result includes clustering mistakes.
+
+Charge performance is asymmetric.  For true charge $-1$ the accuracy is about
+86.5\%; for true charge $+1$ it is about 96.9\%.
+
+The validation plots are shown in Fig.~\ref{fig:momentum}.  The four panels
+give the predicted-versus-true momentum correlation, the signed relative
+momentum bias, the charge confusion matrix, and the median resolution as a
+function of true momentum.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{momentum_charge_validation_flat.png}
+\caption{Momentum and charge validation on held-out reconstructed tracks.
+Top left: predicted versus true momentum, with the diagonal $p_{\rm pred} =
+p_{\rm true}$ shown as a dashed line.  Top right: signed relative momentum
+bias; the vertical line marks zero.  Bottom left: charge confusion matrix,
+normalised per true-charge row.  Bottom right: median $|\Delta p|/p$ versus
+true momentum; error bars show the spread in each bin.}
+\label{fig:momentum}
+\end{figure}
+
+\subsection{Full-sample output}
+
+Running the final model on all 5\,000 events produced:
+\begin{itemize}
+  \item 810\,259 clusters processed;
+  \item 183\,530 clusters assigned to a track;
+  \item 19\,763 reconstructed tracks;
+  \item zero duplicate \code{(track, detector, layer)} hits.
+\end{itemize}
+
+Post-hoc metrics on the full sample, including events used in training, are
+shown in Table~\ref{tab:fullsample}.  These numbers are optimistic and should
+not replace the held-out results.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lr}
+\toprule
+Metric & Value\\
+\midrule
+Matched accuracy & 0.9028\\
+ARI, used clusters & 0.8294\\
+ARI, all clusters & 0.8140\\
+Track efficiency & 0.8962\\
+Tracks found with $\geq 50\%$ of hits & 0.9642\\
+Tracks found with $\geq 70\%$ of hits & 0.8961\\
+Purity & 0.9124\\
+Fake-track rate & 0.2099\\
+Used-cluster recall & 0.9502\\
+Noise rejection & 0.9482\\
+Predicted tracks per event & 3.953\\
+True tracks per event & 2.923\\
+\bottomrule
+\end{tabular}
+\caption{Post-hoc full-sample metrics, including training events.}
+\label{tab:fullsample}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{event_4360_xy_flat.png}
+\caption{Event 4360: true tracks on the left and predicted groups on the
+right.  BST clusters are circles; BMT $\phi$ strips are diamonds at the point
+on the strip closest to the associated BMT $z$ strip; BMT $z$ strips are
+squares.  The legend gives momentum in \GeVc{} and charge.}
+\label{fig:event}
+\end{figure}
+
+\section{Output files}
+
+The inference script \code{scripts/predict.py} writes:
+\begin{itemize}
+  \item Per-cluster assignment: \code{data/cvt_track_assignments.npz}.
+        Fields: \code{track_label}, \code{event}, \code{row}, \code{detector},
+        \code{cluster_id}, \code{sector}, \code{layer},
+        \code{n_pred_tracks}, \code{true_label}, \code{track_p}, and
+        \code{track_charge}.
+  \item \code{data/cvt_track_assignments.csv}: the same assignment in CSV form.
+  \item \code{data/cvt_track_assignments_tracks.npz}: one row per reconstructed
+        track with \code{event}, \code{track_label}, \code{p}, \code{charge},
+        and \code{n_clusters}.
+  \item \code{data/cvt_track_assignments_tracks.csv}: CSV version.
+\end{itemize}
+Noise or unassigned clusters have \code{track_label = -1} and undefined
+momentum/charge.
+
+Predicted track numbers are arbitrary per event.  To compare with
+\code{CVT::Tracks::ID}, run \code{scripts/predict.py} with
+\code{--align-truth}.  This renames each predicted group to the true track ID
+with the largest cluster overlap; it does not change the grouping.
+
+\section{Plots and diagnostics}
+
+All plots are in \code{reports/plots/}.  The main files are:
+\begin{itemize}
+  \item \code{model_architecture.png}: model and attention-block diagram;
+  \item \code{contact_pred_xy.png} and \code{contact_true_xy.png}: predicted
+        and true displays for 12 selected events;
+  \item \code{event_XXXX_xy.png}: individual event displays, true on the left
+        and predicted on the right;
+  \item \code{diagnostics_test.png}: accuracy, efficiency, track-count, and
+        multiplicity diagnostics;
+  \item \code{momentum_charge_validation.png}: momentum and charge validation;
+  \item Input-feature versus on-track label:
+        \begin{itemize}
+          \item \code{feature_target_histograms.png};
+          \item \code{feature_target_correlations.png};
+          \item \code{feature_target_occupancy.png};
+          \item \code{feature_target_2d.png}.
+        \end{itemize}
+\end{itemize}
+
+\subsection{Feature/target finding}
+
+The strongest single-feature indicators of ``on-track'' are detector type,
+endpoint radius, midpoint radius, and $z$.  The raw transverse coordinates
+\code{x1}, \code{x2}, \code{y1}, and \code{y2} are nearly uncorrelated with the
+target individually.  This is expected: the absolute azimuth of a track is
+random, while radius and detector occupancy carry real information.  The
+separation therefore comes from the detector and radius geometry and from
+combinations of coordinates, which is why the model uses the full event graph
+rather than a per-cluster threshold.
+
+Figure~\ref{fig:features} summarizes the variable correlations.  The left
+panel shows the point-biserial correlation of each input-derived variable with
+the on-track label.  The right panel shows the corresponding ROC AUC, which is
+a threshold-independent measure of how well a single variable separates track
+hits from noise.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{feature_target_correlations_flat.png}
+\caption{Feature correlations with the on-track label.  Left: Pearson
+(point-biserial) correlation.  Right: ROC AUC for separating on-track clusters
+from noise.  Detector type, endpoint radius, midpoint radius, and $z$ carry
+the strongest single-variable information; raw transverse coordinates
+\code{x1}, \code{x2}, \code{y1}, and \code{y2} are nearly uncorrelated with the
+target individually.}
+\label{fig:features}
+\end{figure}
+
+\section{Limitations}
+
+\begin{itemize}
+  \item \textbf{Fake tracks and over-splitting.}  About 24\% of predicted
+        groups on held-out data are fake or noise-dominated, and the model
+        predicts about one extra track per event on average.
+  \item \textbf{Imperfect efficiency.}  Track efficiency is about 86\%;
+        merged and split tracks both contribute.
+  \item \textbf{Momentum resolution.}  The median $|\Delta p|/p$ is about
+        9.6\%, with only 78\% of tracks within 20\%.  There is a $+5\%$ median
+        bias and a charge asymmetry.
+  \item \textbf{Arbitrary track numbers.}  Predicted IDs are not CVT track IDs.
+        Use \code{--align-truth} for comparison, or match groups afterwards.
+  \item \textbf{Restricted inputs.}  Only the eight allowed cluster attributes
+        and the detector flag are used.  No timing, covariance, shared-hit
+        information, or track-bank information enters the model.
+  \item \textbf{Full-sample metrics are optimistic.}  They include events used
+        in training.
+\end{itemize}
+
+\section{Reproducing the result}
+
+\begin{verbatim}
+# 1. extract clusters and truth labels
+.venv/bin/python scripts/extract_data.py \
+    flatgen_trainflat_testflat_garnet_V2_50nA_tr00.hipo \
+    -o data/cvt_clusters.npz
+
+# 2. train the track finder
+.venv/bin/python -m scripts.train --epochs 30 \
+    --out models/cvt_gnn.pt --val-events 200
+
+# 3. tune clustering parameters
+.venv/bin/python -m scripts.tune --checkpoint models/cvt_gnn.pt \
+    --max-events 300
+
+# 4. evaluate on held-out test events
+.venv/bin/python -m scripts.evaluate --checkpoint models/cvt_gnn.pt
+
+# 5. train the momentum/charge head
+.venv/bin/python -m scripts.train_momentum --epochs 20 \
+    --freeze-encoder --e2e-events 150 --patience 6 --lr 1e-3 \
+    --out models/cvt_gnn_momentum.pt \
+    --init-checkpoint models/cvt_gnn.pt
+
+# 6. evaluate momentum/charge
+.venv/bin/python -m scripts.evaluate_momentum
+
+# 7. run inference on the full file
+.venv/bin/python -m scripts.predict \
+    flatgen_trainflat_testflat_garnet_V2_50nA_tr00.hipo \
+    --checkpoint models/cvt_gnn_momentum.pt \
+    --node-threshold 0.5 --tau-edge 0.5 --tau-complete 0.2 \
+    --min-size 3 --linkage complete
+\end{verbatim}
+
+Plotting commands:
+\begin{verbatim}
+.venv/bin/python -m scripts.plot_model
+.venv/bin/python -m scripts.plot_events
+.venv/bin/python -m scripts.plot_diagnostics
+.venv/bin/python -m scripts.plot_momentum
+.venv/bin/python -m scripts.plot_feature_target
+\end{verbatim}
+
+\section{Repository layout}
+
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Path & Purpose\\
+\midrule
+\code{scripts/extract_data.py} & read HIPO banks and build \code{data/cvt_clusters.npz}\\
+\code{src/features.py} & node, pair-bias, and edge feature builders\\
+\code{src/track_features.py} & 54 track-shape features\\
+\code{src/data.py} & dataset, event batching, edge sampling, collation\\
+\code{src/model.py} & \code{ClusterGNN} and attention block\\
+\code{src/cluster.py} & edge-graph clustering and track construction\\
+\code{src/metrics.py} & permutation-invariant assignment metrics\\
+\code{scripts/train.py} & track-finder training\\
+\code{scripts/tune.py} & clustering-parameter search\\
+\code{scripts/evaluate.py} & held-out track-finding evaluation\\
+\code{scripts/train_momentum.py} & momentum/charge head training\\
+\code{scripts/evaluate_momentum.py} & momentum/charge evaluation\\
+\code{scripts/predict.py} & full-file inference and output writing\\
+\code{scripts/plot_events.py} & event displays and contact sheets\\
+\code{scripts/plot_diagnostics.py} & test-set diagnostic plots\\
+\code{scripts/plot_momentum.py} & momentum/charge validation plots\\
+\code{scripts/plot_feature_target.py} & feature/target correlation plots\\
+\code{scripts/plot_model.py} & model architecture diagram\\
+\code{models/cvt_gnn.pt} & track-finder checkpoint\\
+\code{models/cvt_gnn_momentum.pt} & final track-finder plus momentum/charge checkpoint\\
+\code{reports/best_params.json} & tuned clustering parameters\\
+\code{reports/test_metrics.json} & held-out test metrics\\
+\code{reports/momentum_metrics.json} & held-out momentum/charge metrics\\
+\bottomrule
+\end{tabularx}
+
+\section{Summary}
+
+A GNN-based track finder for the CLAS12 CVT has been built, trained, tuned,
+and evaluated.  It uses only the eight permitted cluster attributes, discovers
+the number of tracks per event through pairwise same-track classification and
+graph clustering, and reaches:
+\begin{itemize}
+  \item \textbf{86.3\%} track efficiency and \textbf{93.7\%} of tracks with at
+        least half their hits on held-out data;
+  \item \textbf{78.4\%} ARI on used clusters and \textbf{87.2\%} matched
+        accuracy;
+  \item \textbf{93.5\%} charge accuracy and \textbf{9.6\%} median momentum
+        resolution.
+\end{itemize}
+
+The main remaining issues are the fake-track rate and track over-splitting.
+The momentum and charge performance could be improved with a track-level
+classifier or additional training data.
+
+\end{document}

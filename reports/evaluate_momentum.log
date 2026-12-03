@@ -1,0 +1,38 @@
+missing keys: [] unexpected: []
+{
+  "checkpoint": "models/cvt_gnn_momentum.pt",
+  "events": 750,
+  "true_grouping": {
+    "n": 2198.0,
+    "charge_acc": 0.956778889899909,
+    "p_rel_med": 0.09470718203625139,
+    "p_rel_mean": 0.144653964090276,
+    "p_res68": 0.1444484473566355,
+    "p_bias_med": 0.052210139584679426,
+    "p_frac_within_20": 0.7975432211101001
+  },
+  "predicted_grouping": {
+    "n": 2033.0,
+    "charge_acc": 0.9345794392523364,
+    "p_rel_med": 0.0958240451758181,
+    "p_rel_mean": 0.14725871699727525,
+    "p_res68": 0.14779806538058932,
+    "p_bias_med": 0.05176151071220829,
+    "p_frac_within_20": 0.7845548450565667
+  },
+  "clustering": {
+    "acc_matched": 0.8721574559354995,
+    "ari_all": 0.7810946623857022,
+    "ari_used": 0.784015326450637,
+    "fake_rate": 0.23630000603684814,
+    "n_pred_tracks": 4.036,
+    "n_true_tracks": 2.9306666666666668,
+    "noise_rejection": 0.9431003953864796,
+    "purity": 0.9023598596795549,
+    "track_eff": 0.8628040445320645,
+    "track_found50": 0.9369595151357447,
+    "track_found70": 0.8611983910139647,
+    "used_recall": 0.9272839351497023
+  }
+}
+wrote reports/momentum_metrics.json
